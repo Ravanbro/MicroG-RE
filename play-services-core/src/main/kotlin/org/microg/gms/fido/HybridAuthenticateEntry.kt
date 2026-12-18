@@ -58,9 +58,9 @@ object HybridAuthenticateEntry {
     }
 
     private fun shouldHandleFidoLinks(context: Context, pm: PackageManager): Boolean {
-        if (context.packageName == Constants.GMS_PACKAGE_NAME) return true
+        if (context.packageName == Constants.GOOGLE_GMS_PACKAGE_NAME) return true
         return try {
-            !pm.getApplicationInfo(Constants.GMS_PACKAGE_NAME, 0).enabled
+            !pm.getApplicationInfo(Constants.GOOGLE_GMS_PACKAGE_NAME, 0).enabled
         } catch (e: PackageManager.NameNotFoundException) {
             true
         }
@@ -70,7 +70,7 @@ object HybridAuthenticateEntry {
 class HybridAuthenticatePackageReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val packageName = intent?.data?.schemeSpecificPart ?: return
-        if (packageName == Constants.GMS_PACKAGE_NAME || packageName == context.packageName) {
+        if (packageName == Constants.GOOGLE_GMS_PACKAGE_NAME || packageName == context.packageName) {
             HybridAuthenticateEntry.sync(context)
         }
     }
