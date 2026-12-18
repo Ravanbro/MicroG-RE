@@ -1159,6 +1159,15 @@
             <meta-data android:name="org.microg.gms.phenotype.PhenotypeInitializer" android:value="androidx.startup" />
         </provider>
 
+        <receiver android:name="org.microg.gms.fido.HybridAuthenticatePackageReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <action android:name="android.intent.action.PACKAGE_REMOVED" />
+                <action android:name="android.intent.action.PACKAGE_CHANGED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
         <receiver android:name="org.microg.gms.phenotype.PhenotypePackageReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

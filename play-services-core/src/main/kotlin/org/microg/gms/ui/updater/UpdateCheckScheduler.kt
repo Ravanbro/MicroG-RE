@@ -80,6 +80,7 @@ class UpdateCheckReceiver : BroadcastReceiver() {
         ) {
             UpdateCheckScheduler.schedule(context)
             org.microg.gms.ui.LauncherEntries.sync(context)
+            org.microg.gms.fido.HybridAuthenticateEntry.sync(context)
             return
         }
         if (intent?.action != UpdateCheckScheduler.ACTION_CHECK) return

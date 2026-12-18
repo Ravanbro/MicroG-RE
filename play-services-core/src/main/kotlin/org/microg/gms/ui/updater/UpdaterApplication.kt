@@ -22,6 +22,7 @@ import android.content.Context
 import android.os.Build
 import com.google.android.material.color.DynamicColors
 import org.microg.gms.crashlog.CrashLogWriter
+import org.microg.gms.fido.HybridAuthenticateEntry
 import org.microg.gms.ui.PureBlack
 
 /**
@@ -49,6 +50,7 @@ class UpdaterApplication : Application() {
         }
         // After DynamicColors, so pure black lands on top of the wallpaper colors.
         PureBlack.register(this)
+        HybridAuthenticateEntry.sync(this)
         UpdateCheckScheduler.schedule(this)
         AppUpdater.persistDevChannelIfNeeded(this)
     }
