@@ -39,7 +39,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 
-import org.microg.gms.utils.ExtendedPackageInfo;
+import org.microg.gms.common.PackageUtils;
 
 /**
  * Originally found in Google Services Framework (com.google.android.gsf), this provides a generic
@@ -70,9 +70,10 @@ public class GServicesProvider extends ContentProvider {
         try {
             String packageName = getCallingPackage();
             if (packageName == null) return false;
-            PackageManager packageManager = getContext().getPackageManager();
             // RE changes start
-            if (new ExtendedPackageInfo(packageManager, packageName).isGooglePackage()) return true;
+            // PackageUtils resolves SPOOFED_PACKAGE_NAME/SPOOFED_PACKAGE_SIGNATURE metadata so
+            // patched apps with arbitrary package names are trusted as their Google identity.
+            if (PackageUtils.isGooglePackage(getContext(), packageName)) return true;
             if (packageName.startsWith("app.morphe.") || packageName.startsWith("app.revanced.") || packageName.startsWith("app.rvx.")) {
                 return true;
             }
@@ -115,7 +116,12 @@ public class GServicesProvider extends ContentProvider {
         if (packageName == null) return false;
         try {
             String[] requestedPermissions = getContext().getPackageManager().getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions;
-            return requestedPermissions != null && Arrays.asList(requestedPermissions).contains("com.google.android.providers.gsf.permission.READ_GSERVICES");
+            if (requestedPermissions == null) return false;
+            // RE changes start
+            // Patched apps request the GSF permission under MicroG RE own vendor prefix.
+            return Arrays.asList(requestedPermissions).contains("com.google.android.providers.gsf.permission.READ_GSERVICES")
+                    || Arrays.asList(requestedPermissions).contains(BuildConfig.BASE_PACKAGE_NAME + ".android.providers.gsf.permission.READ_GSERVICES");
+            // RE changes end
         } catch (PackageManager.NameNotFoundException e) {
             return false;
         }

@@ -100,15 +100,27 @@ internal fun Context.assertPhenotypeFirstParty() {
 }
 
 // RE changes start
-internal fun isModdedGooglePackage(packageName: String): Boolean {
-    return packageName.startsWith("app.morphe.") ||
+internal fun Context.isModdedGooglePackage(packageName: String): Boolean {
+    if (packageName.startsWith("app.morphe.") ||
             packageName.startsWith("app.revanced.") ||
             packageName.startsWith("app.rvx.") ||
             packageName == "app.morphe.android.apps.photos" ||
-            PackageUtils.KNOWN_GOOGLE_PACKAGES.containsKey(packageName)
+            PackageUtils.KNOWN_GOOGLE_PACKAGES.containsKey(packageName)) return true
+    // Patched apps with arbitrary package names declare their Google identity through
+    // SPOOFED_PACKAGE_NAME and SPOOFED_PACKAGE_SIGNATURE metadata.
+    val spoofedName = PackageSpoofUtils.spoofPackageName(packageManager, packageName)
+    if (spoofedName.isNullOrEmpty() || spoofedName == packageName) return false
+    val spoofedSignature = PackageSpoofUtils.spoofSignature(packageManager, packageName, "")
+    return !spoofedSignature.isNullOrEmpty()
 }
 
 internal fun resolveTargetGooglePackage(packageName: String, context: Context? = null): String {
+    val separator = packageName.indexOf('#')
+    if (separator >= 0 && separator < packageName.length - 1) {
+        val namespace = packageName.substring(0, separator)
+        val owner = packageName.substring(separator + 1)
+        return "$namespace#${resolveTargetGooglePackage(owner, context)}"
+    }
     if (context != null) {
         val spoofed = PackageSpoofUtils.spoofPackageName(context.packageManager, packageName)
         if (!spoofed.isNullOrEmpty() && spoofed != packageName) {
