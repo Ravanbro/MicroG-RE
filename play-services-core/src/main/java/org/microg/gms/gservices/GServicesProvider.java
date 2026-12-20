@@ -36,9 +36,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.microg.gms.common.PackageSpoofUtils;
+import org.microg.gms.common.PackageUtils;
 import org.microg.gms.utils.ExtendedPackageInfo;
 
 /**
@@ -76,7 +79,11 @@ public class GServicesProvider extends ContentProvider {
             if (packageName.startsWith("app.morphe.") || packageName.startsWith("app.revanced.") || packageName.startsWith("app.rvx.")) {
                 return true;
             }
-            return false;
+            // A clone can use any package name and declare its Google identity in
+            // SPOOFED_PACKAGE_NAME/SPOOFED_PACKAGE_SIGNATURE metadata instead of a prefix.
+            String spoofedPackageName = PackageSpoofUtils.spoofPackageName(packageManager, packageName);
+            return spoofedPackageName != null && !spoofedPackageName.equals(packageName)
+                    && PackageUtils.isGooglePackage(spoofedPackageName, PackageUtils.firstSignatureDigest(packageManager, packageName));
             // RE changes end
         } catch (Exception e) {
             return false;
@@ -115,7 +122,12 @@ public class GServicesProvider extends ContentProvider {
         if (packageName == null) return false;
         try {
             String[] requestedPermissions = getContext().getPackageManager().getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions;
-            return requestedPermissions != null && Arrays.asList(requestedPermissions).contains("com.google.android.providers.gsf.permission.READ_GSERVICES");
+            if (requestedPermissions == null) return false;
+            // Patched Google apps request the renamed permission declared by this package.
+            String readPermission = BuildConfig.BASE_PACKAGE_NAME + ".android.providers.gsf.permission.READ_GSERVICES";
+            List<String> permissions = Arrays.asList(requestedPermissions);
+            return permissions.contains("com.google.android.providers.gsf.permission.READ_GSERVICES")
+                    || permissions.contains(readPermission);
         } catch (PackageManager.NameNotFoundException e) {
             return false;
         }
