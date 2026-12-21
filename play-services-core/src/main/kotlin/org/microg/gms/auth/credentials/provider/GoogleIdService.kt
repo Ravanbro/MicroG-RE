@@ -50,8 +50,8 @@ open class GoogleIdService : CredentialProviderService() {
         runCatching {
             val credentialEntries = request.beginGetCredentialOptions
                 .flatMap { option ->
-                    when (option.type) {
-                        TYPE_GOOGLE_ID_TOKEN_CREDENTIAL -> handleGoogleIdTokenRequest(option, request)
+                    when {
+                        isGoogleIdTokenCredentialType(option.type) -> handleGoogleIdTokenRequest(option, request)
                         else -> emptyList<CredentialEntry>().also {
                             Log.d(TAG, "Unsupported credential type: ${option.type}")
                         }
@@ -176,7 +176,11 @@ const val GOOGLE_ID_BUNDLE_KEY_PROFILE_PICTURE_URI = "com.google.android.librari
 const val GOOGLE_ID_FILTER_BY_AUTHORIZED_ACCOUNTS = "com.google.android.libraries.identity.googleid.BUNDLE_KEY_FILTER_BY_AUTHORIZED_ACCOUNTS"
 
 // Credential types
-const val TYPE_GOOGLE_ID_TOKEN_CREDENTIAL = "${BuildConfig.BASE_PACKAGE_NAME}.android.libraries.identity.googleid.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL"
+const val TYPE_GOOGLE_ID_TOKEN_CREDENTIAL = "com.google.android.libraries.identity.googleid.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL"
+const val LEGACY_TYPE_GOOGLE_ID_TOKEN_CREDENTIAL = "${BuildConfig.BASE_PACKAGE_NAME}.android.libraries.identity.googleid.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL"
+
+fun isGoogleIdTokenCredentialType(type: String): Boolean =
+    type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL || type == LEGACY_TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 
 data class GoogleIdRequestParams(
     val isSignInWithGoogle: Boolean,

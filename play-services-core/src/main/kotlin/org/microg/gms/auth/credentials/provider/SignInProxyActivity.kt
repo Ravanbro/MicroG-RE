@@ -29,7 +29,10 @@ private const val REQUEST_CODE_SIGN_IN = 100
 @RequiresApi(34)
 class SignInProxyActivity : CredentialProviderActivity() {
 
+    private var requestedCredentialType: String = TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+
     override fun onProviderGetCredentialRequest(request: ProviderGetCredentialRequest) {
+        requestedCredentialType = request.credentialOptions.firstOrNull()?.type ?: TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
         val serverClientId = intent.getStringExtra(GOOGLE_ID_SIWG_SERVER_CLIENT_ID).orEmpty()
         val signInRequest = GetSignInIntentRequest.builder()
             .setServerClientId(serverClientId)
@@ -90,7 +93,7 @@ class SignInProxyActivity : CredentialProviderActivity() {
             putParcelable(GOOGLE_ID_BUNDLE_KEY_PROFILE_PICTURE_URI, signInCredential.profilePictureUri)
         }
 
-        val credential = CustomCredential(TYPE_GOOGLE_ID_TOKEN_CREDENTIAL, credentialData)
+        val credential = CustomCredential(requestedCredentialType, credentialData)
         val response = GetCredentialResponse(credential)
 
         val resultIntent = Intent()
