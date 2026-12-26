@@ -51,7 +51,7 @@ open class GoogleIdService : CredentialProviderService() {
             val credentialEntries = request.beginGetCredentialOptions
                 .flatMap { option ->
                     when (option.type) {
-                        TYPE_GOOGLE_ID_TOKEN_CREDENTIAL -> handleGoogleIdTokenRequest(option, request)
+                        TYPE_GOOGLE_ID_TOKEN_CREDENTIAL, "com.google.android.libraries.identity.googleid.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL" -> handleGoogleIdTokenRequest(option, request)
                         else -> emptyList<CredentialEntry>().also {
                             Log.d(TAG, "Unsupported credential type: ${option.type}")
                         }
