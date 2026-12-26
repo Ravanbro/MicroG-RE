@@ -6,18 +6,25 @@
 package org.microg.gms.auth.credentials.identity
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.BundleCompat
+import androidx.credentials.CreateCredentialResponse
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialResponse
 import androidx.credentials.PasswordCredential
 import androidx.credentials.PublicKeyCredential
+import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.CreateCredentialNoCreateOptionException
 import androidx.credentials.exceptions.CreateCredentialUnknownException
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.GetCredentialUnknownException
 import androidx.credentials.exceptions.NoCredentialException
+import androidx.credentials.provider.PendingIntentHandler
 import com.google.android.gms.auth.api.identity.BeginSignInRequest
 import com.google.android.gms.auth.api.identity.SignInCredential
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
@@ -93,7 +100,7 @@ class IdentityCredentialChooserActivity : AppCompatActivity() {
             ?: return finishWithGetException(NoCredentialException("No credential options requested"))
         when (option.type) {
             PublicKeyCredential.TYPE_PUBLIC_KEY_CREDENTIAL -> startPasskeyGet(option)
-            TYPE_GOOGLE_ID_TOKEN_CREDENTIAL -> startGoogleSignIn(option)
+            TYPE_GOOGLE_ID_TOKEN_CREDENTIAL, "com.google.android.libraries.identity.googleid.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL" -> startGoogleSignIn(option)
             PasswordCredential.TYPE_PASSWORD_CREDENTIAL ->
                 finishWithGetException(NoCredentialException("Password credentials are not stored"))
             else -> finishWithGetException(NoCredentialException("Unsupported type: ${option.type}"))
@@ -235,18 +242,33 @@ class IdentityCredentialChooserActivity : AppCompatActivity() {
     }
 
     private fun finishWithCredential(type: String, credentialData: Bundle) {
-        val responseBundle = Bundle().apply {
-            if (isCreatePath) {
-                putString(PROVIDER_EXTRA_CREATE_RESPONSE_TYPE, type)
-                putBundle(PROVIDER_EXTRA_CREATE_REQUEST_DATA, credentialData)
-            } else {
-                putString(PROVIDER_EXTRA_CREDENTIAL_TYPE, type)
-                putBundle(PROVIDER_EXTRA_CREDENTIAL_DATA, credentialData)
-            }
-        }
         val extraKey = if (isCreatePath) EXTRA_CREATE_RESPONSE_BUNDLE else EXTRA_GET_RESPONSE_BUNDLE
-        Log.d(TAG, "finishWithCredential: extraKey: $extraKey responseBundle: $responseBundle")
-        setResult(RESULT_OK, Intent().putExtra(extraKey, responseBundle))
+        if (Build.VERSION.SDK_INT >= 34) {
+            // API 34+ expects a parcelable GetCredentialResponse/CreateCredentialResponse under
+            // GET_CREDENTIAL_RESPONSE/CREATE_CREDENTIAL_RESPONSE, not a Bundle
+            // (see PendingIntentHandler.Api34Impl).
+            val credential = CustomCredential(type, credentialData)
+            val resultIntent = Intent().also {
+                if (isCreatePath) {
+                    PendingIntentHandler.setCreateCredentialResponse(it, CreateCredentialResponse(credential))
+                } else {
+                    PendingIntentHandler.setGetCredentialResponse(it, GetCredentialResponse(credential))
+                }
+            }
+            setResult(RESULT_OK, resultIntent)
+        } else {
+            val responseBundle = Bundle().apply {
+                if (isCreatePath) {
+                    putString(PROVIDER_EXTRA_CREATE_RESPONSE_TYPE, type)
+                    putBundle(PROVIDER_EXTRA_CREATE_REQUEST_DATA, credentialData)
+                } else {
+                    putString(PROVIDER_EXTRA_CREDENTIAL_TYPE, type)
+                    putBundle(PROVIDER_EXTRA_CREDENTIAL_DATA, credentialData)
+                }
+            }
+            Log.d(TAG, "finishWithCredential: extraKey: $extraKey responseBundle: $responseBundle")
+            setResult(RESULT_OK, Intent().putExtra(extraKey, responseBundle))
+        }
         finish()
     }
 
@@ -259,11 +281,25 @@ class IdentityCredentialChooserActivity : AppCompatActivity() {
     }
 
     private fun finishWithExceptionBundle(extraKey: String, type: String, message: String) {
-        val bundle = Bundle().apply {
-            putString(PROVIDER_EXTRA_EXCEPTION_TYPE, type)
-            putString(PROVIDER_EXTRA_EXCEPTION_MESSAGE, message)
+        if (Build.VERSION.SDK_INT >= 34) {
+            // API 34+ expects a parcelable GetCredentialException/CreateCredentialException under
+            // GET_CREDENTIAL_EXCEPTION/CREATE_CREDENTIAL_EXCEPTION, not a Bundle
+            // (see PendingIntentHandler.Api34Impl).
+            val resultIntent = Intent().also {
+                if (isCreatePath) {
+                    PendingIntentHandler.setCreateCredentialException(it, CreateCredentialException(type, message))
+                } else {
+                    PendingIntentHandler.setGetCredentialException(it, GetCredentialException(type, message))
+                }
+            }
+            setResult(RESULT_OK, resultIntent)
+        } else {
+            val bundle = Bundle().apply {
+                putString(PROVIDER_EXTRA_EXCEPTION_TYPE, type)
+                putString(PROVIDER_EXTRA_EXCEPTION_MESSAGE, message)
+            }
+            setResult(RESULT_OK, Intent().putExtra(extraKey, bundle))
         }
-        setResult(RESULT_OK, Intent().putExtra(extraKey, bundle))
         finish()
     }
 
