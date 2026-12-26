@@ -31,6 +31,8 @@ import org.microg.gms.fido.core.map
 import org.microg.gms.appinivite.utils.DynamicLinkUtils
 import org.microg.gms.utils.singleInstanceOf
 import org.microg.gms.utils.warnOnTransactionIssues
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 
 private const val TAG = "DynamicLinksService"
@@ -58,11 +60,23 @@ class DynamicLinksServiceImpl(private val context: Context, private val callingP
                 val linkUri = Uri.parse(link)
                 if ("http" == linkUri.scheme || "https" == linkUri.scheme) {
                     val response = runCatching { withContext(Dispatchers.IO) { DynamicLinkUtils.requestLinkResponse(link, queue) } }.getOrNull()
-                        ?: throw RuntimeException("requestLinkResponse failed")
-                    val data = DynamicLinkData(link, response.data_?.intentData, (response.data_?.app?.minAppVersion ?: 0).toInt(), System.currentTimeMillis(), null, null)
-                    Log.d(TAG, "getDynamicLink: $link -> $data")
-                    callback.onStatusDynamicLinkData(Status.SUCCESS, data)
-                    return@launchWhenCreated
+                    val intentData = response?.data_?.intentData
+                    if (intentData != null) {
+                        val data = DynamicLinkData(link, intentData, (response.data_?.app?.minAppVersion ?: 0).toInt(), System.currentTimeMillis(), null, null)
+                        Log.d(TAG, "getDynamicLink: $link -> $data")
+                        callback.onStatusDynamicLinkData(Status.SUCCESS, data)
+                        return@launchWhenCreated
+                    }
+                    // Fallback: resolve HTTPS 302 redirect (e.g. maps.app.goo.gl short links)
+                    // when the datamixer lookup fails or returns no intent data.
+                    val redirectTarget = resolveHttpsRedirect(link)
+                    if (redirectTarget != null) {
+                        val data = DynamicLinkData(link, redirectTarget, 0, System.currentTimeMillis(), null, null)
+                        Log.d(TAG, "getDynamicLink: $link -> $redirectTarget (redirect fallback)")
+                        callback.onStatusDynamicLinkData(Status.SUCCESS, data)
+                        return@launchWhenCreated
+                    }
+                    throw RuntimeException("requestLinkResponse failed")
                 }
                 val deepLink = linkUri.getQueryParameter("link")
                 if (!deepLink.isNullOrEmpty()) {
@@ -84,6 +98,38 @@ class DynamicLinksServiceImpl(private val context: Context, private val callingP
                 Log.d(TAG, "getDynamicLink: error : ${e.message}")
                 callback.onStatusDynamicLinkData(Status.SUCCESS, null)
             }
+        }
+    }
+
+    /**
+     * Resolves an HTTPS 3xx redirect without following it, returning the `Location` header
+     * when it is an HTTPS URL. Used as a fallback for short links (e.g. maps.app.goo.gl)
+     * whose datamixer lookup fails.
+     */
+    private fun resolveHttpsRedirect(link: String): String? {
+        if (!link.startsWith("https://", ignoreCase = true)) return null
+        return try {
+            val connection = URL(link).openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            connection.useCaches = false
+            try {
+                val responseCode = connection.responseCode
+                if (responseCode in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                    if (location != null && location.startsWith("https://", ignoreCase = true)) {
+                        return location
+                    }
+                }
+                null
+            } finally {
+                connection.disconnect()
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "resolveHttpsRedirect: $link -> ${e.message}")
+            null
         }
     }
 
