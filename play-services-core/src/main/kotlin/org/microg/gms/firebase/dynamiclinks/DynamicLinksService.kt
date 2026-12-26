@@ -24,6 +24,8 @@ import com.google.firebase.dynamiclinks.internal.ShortDynamicLinkImpl
 import com.google.firebase.dynamiclinks.internal.WarningImpl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import org.microg.gms.BaseService
 import org.microg.gms.common.GmsService
 import org.microg.gms.common.PackageUtils
@@ -58,8 +60,14 @@ class DynamicLinksServiceImpl(private val context: Context, private val callingP
                 val linkUri = Uri.parse(link)
                 if ("http" == linkUri.scheme || "https" == linkUri.scheme) {
                     val response = runCatching { withContext(Dispatchers.IO) { DynamicLinkUtils.requestLinkResponse(link, queue) } }.getOrNull()
-                        ?: throw RuntimeException("requestLinkResponse failed")
-                    val data = DynamicLinkData(link, response.data_?.intentData, (response.data_?.app?.minAppVersion ?: 0).toInt(), System.currentTimeMillis(), null, null)
+                    val intentData = response?.data_?.intentData
+                    val data = if (!intentData.isNullOrEmpty()) {
+                        DynamicLinkData(link, intentData, (response.data_?.app?.minAppVersion ?: 0).toInt(), System.currentTimeMillis(), null, null)
+                    } else {
+                        val resolved = withContext(Dispatchers.IO) { resolveRedirect(link) }
+                            ?: throw RuntimeException("requestLinkResponse failed")
+                        DynamicLinkData(link, resolved, 0, System.currentTimeMillis(), null, null)
+                    }
                     Log.d(TAG, "getDynamicLink: $link -> $data")
                     callback.onStatusDynamicLinkData(Status.SUCCESS, data)
                     return@launchWhenCreated
@@ -129,5 +137,32 @@ class DynamicLinksServiceImpl(private val context: Context, private val callingP
         callback.onStatusShortDynamicLink(Status.SUCCESS, ShortDynamicLinkImpl())
     }
 
+    private fun resolveRedirect(link: String): String? {
+        val host = Uri.parse(link).host?.lowercase().orEmpty()
+        if (host.isEmpty()) return null
+        if (!SHORT_LINK_HOSTS.contains(host) && !host.endsWith(".app.goo.gl") && !host.endsWith(".page.link")) return null
+        return runCatching {
+            val connection = URL(link).openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 10_000
+            connection.requestMethod = "GET"
+            try {
+                val code = connection.responseCode
+                if (code in 300..399) {
+                    connection.getHeaderField("Location")?.takeIf { it.startsWith("https://") }
+                } else {
+                    null
+                }
+            } finally {
+                connection.disconnect()
+            }
+        }.getOrNull()
+    }
+
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int) = warnOnTransactionIssues(code, reply, flags, TAG) { super.onTransact(code, data, reply, flags) }
+
+    companion object {
+        private val SHORT_LINK_HOSTS = setOf("maps.app.goo.gl", "goo.gl", "g.co")
+    }
 }
